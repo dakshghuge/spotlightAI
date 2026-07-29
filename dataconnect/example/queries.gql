@@ -1,0 +1,42 @@
+mutation CreateNeighborhood {
+  neighborhood_insert(data: {name: "Downtown", locationCoordinates: "40.7128,-74.0060"})
+}
+
+mutation CreateUser @auth(level: USER) {
+  user_insert(data: {id_expr: "auth.uid", displayName: "John Doe", email: "john@example.com"})
+}
+
+mutation CreatePost @auth(level: USER) {
+  post_insert(data: {title: "Lost Cat", type: "Lost & Found", user: {id_expr: "auth.uid"}, neighborhood: {id: "00000000-0000-0000-0000-000000000000"}})
+}
+
+mutation CreateEvent @auth(level: USER) {
+  event_insert(data: {title: "Neighborhood Cleanup", startTime: "2023-12-01T10:00:00Z", user: {id_expr: "auth.uid"}, neighborhood: {id: "00000000-0000-0000-0000-000000000000"}})
+}
+
+mutation SendMessage @auth(level: USER) {
+  message_insert(data: {content: "Hello!", timestamp: "2023-12-01T12:00:00Z", sender: {id_expr: "auth.uid"}, receiver: {id: "00000000-0000-0000-0000-000000000000"}})
+}
+
+mutation DeletePost @auth(level: USER) {
+  post_delete(key: {id: "00000000-0000-0000-0000-000000000000"})
+}
+
+mutation UpdateUser @auth(level: USER) {
+  user_update(key: {id_expr: "auth.uid"}, data: {displayName: "New Name"})
+}
+
+query GetMyProfile @auth(level: USER) {
+  user(key: {id_expr: "auth.uid"}) {
+    displayName
+    email
+  }
+}
+
+query ListPublicEvents @auth(level: PUBLIC, insecureReason: "Events are community-wide and intended to be visible to everyone.") {
+  events {
+    title
+    startTime
+    location
+  }
+}

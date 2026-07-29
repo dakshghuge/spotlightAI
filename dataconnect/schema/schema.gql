@@ -1,0 +1,37 @@
+type Neighborhood @table {
+  name: String!
+  locationCoordinates: String!
+  description: String
+}
+
+type User @table {
+  displayName: String!
+  email: String!
+  phoneNumber: String
+  neighborhood: Neighborhood
+}
+
+type Post @table {
+  title: String!
+  type: String!
+  description: String
+  imageUrl: String
+  user: User!
+  neighborhood: Neighborhood!
+}
+
+type Event @table {
+  title: String!
+  startTime: Timestamp!
+  location: String
+  description: String
+  user: User!
+  neighborhood: Neighborhood!
+}
+
+type Message @table {
+  content: String!
+  timestamp: Timestamp!
+  sender: User!
+  receiver: User!
+}

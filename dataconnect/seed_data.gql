@@ -1,0 +1,27 @@
+mutation SeedDatabase @transaction {
+  neighborhood_insertMany(data: [
+    { name: "Downtown", locationCoordinates: "45.52, -122.67", description: "Central business district" },
+    { name: "Pearl District", locationCoordinates: "45.53, -122.68", description: "Converted warehouse district" },
+    { name: "Alberta Arts", locationCoordinates: "45.56, -122.64", description: "Artistic and lively area" }
+  ])
+  user_insertMany(data: [
+    { displayName: "Alice Smith", email: "alice@example.com", phoneNumber: "555-0101", neighborhood: { id: "00000000-0000-0000-0000-000000000001" } },
+    { displayName: "Bob Jones", email: "bob@example.com", phoneNumber: "555-0102", neighborhood: { id: "00000000-0000-0000-0000-000000000002" } },
+    { displayName: "Charlie Brown", email: "charlie@example.com", phoneNumber: "555-0103", neighborhood: { id: "00000000-0000-0000-0000-000000000003" } }
+  ])
+  post_insertMany(data: [
+    { title: "Lost Cat", type: "Announcement", description: "Seen near 5th ave", user: { id: "00000000-0000-0000-0000-000000000001" }, neighborhood: { id: "00000000-0000-0000-0000-000000000001" } },
+    { title: "Garage Sale", type: "Sale", description: "Lots of vintage items", user: { id: "00000000-0000-0000-0000-000000000002" }, neighborhood: { id: "00000000-0000-0000-0000-000000000002" } },
+    { title: "Music Class", type: "Event", description: "Beginner guitar lessons", user: { id: "00000000-0000-0000-0000-000000000003" }, neighborhood: { id: "00000000-0000-0000-0000-000000000003" } }
+  ])
+  event_insertMany(data: [
+    { title: "Community Cleanup", startTime: "2024-12-01T09:00:00Z", location: "City Park", user: { id: "00000000-0000-0000-0000-000000000001" }, neighborhood: { id: "00000000-0000-0000-0000-000000000001" } },
+    { title: "Art Walk", startTime: "2024-12-05T18:00:00Z", location: "Main St", user: { id: "00000000-0000-0000-0000-000000000002" }, neighborhood: { id: "00000000-0000-0000-0000-000000000002" } },
+    { title: "Jazz Night", startTime: "2024-12-10T20:00:00Z", location: "Local Club", user: { id: "00000000-0000-0000-0000-000000000003" }, neighborhood: { id: "00000000-0000-0000-0000-000000000003" } }
+  ])
+  message_insertMany(data: [
+    { content: "Hey, are you coming?", timestamp: "2024-11-20T10:00:00Z", sender: { id: "00000000-0000-0000-0000-000000000001" }, receiver: { id: "00000000-0000-0000-0000-000000000002" } },
+    { content: "Yes, I will be there!", timestamp: "2024-11-20T10:05:00Z", sender: { id: "00000000-0000-0000-0000-000000000002" }, receiver: { id: "00000000-0000-0000-0000-000000000001" } },
+    { content: "Don't forget the snacks", timestamp: "2024-11-21T08:00:00Z", sender: { id: "00000000-0000-0000-0000-000000000003" }, receiver: { id: "00000000-0000-0000-0000-000000000002" } }
+  ])
+}

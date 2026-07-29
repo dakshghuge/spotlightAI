@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpotlightAI - Low-Light AI Face Detection &amp; Shadow Removal</title>
+  <meta name="description" content="Detect human faces in low-light, shadowed, or dark images using MSR Retinex shadow removal and TensorFlow.js BlazeFace AI detection.">
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/dashboard.css">
+
+  <!-- TensorFlow.js + BlazeFace -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/blazeface@0.0.7/dist/blazeface.min.js"></script>
+
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-storage-compat.js"></script>
+
+  <style>
+    /* Generating overlay */
+    .gen-overlay {
+      position: fixed; inset: 0; display:flex; align-items:center; justify-content:center;
+      background: rgba(2,6,12,0.6); z-index: 2000; backdrop-filter: blur(4px);
+    }
+    .gen-card {
+      background: rgba(3,5,12,0.9); color: #fff; padding:1.25rem 1.4rem; border-radius:12px;
+      display:flex; align-items:center; gap:1rem; box-shadow:0 12px 40px rgba(0,0,0,0.6);
+    }
+    .gen-spinner {
+      width:44px; height:44px; border-radius:50%; border:4px solid rgba(255,255,255,0.08);
+      border-top-color:var(--accent-primary); animation:spin 1s linear infinite;
+    }
+    @keyframes spin { to{transform:rotate(360deg);} }
+
+    .hero-section { position:relative; overflow:hidden; }
+    .hero-particles { position:absolute; inset:0; pointer-events:none; }
+    .hero-particles span {
+      position:absolute; border-radius:50%; opacity:0.22; filter:blur(10px);
+      animation:drift 14s ease-in-out infinite;
+    }
+    .hero-particles .p1 { width:180px; height:180px; background:rgba(99,102,241,0.16); top:8%; left:12%; }
+    .hero-particles .p2 { width:120px; height:120px; background:rgba(6,182,212,0.14); top:55%; left:78%; animation-delay:2s; }
+    .hero-particles .p3 { width:90px; height:90px; background:rgba(16,185,129,0.18); top:35%; left:38%; animation-delay:1s; }
+    .hero-particles .p4 { width:220px; height:220px; background:rgba(245,158,11,0.12); top:60%; left:8%; animation-delay:3s; }
+    @keyframes drift { 0%,100%{transform:translate(0,0);}50%{transform:translate(18px,-16px);} }
+
+    .home-info-grid {
+      display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; margin-top:2rem;
+    }
+    @media(max-width:960px){ .home-info-grid{grid-template-columns:1fr;} }
+    .info-card {
+      background:rgba(15,23,42,0.95); border:1px solid rgba(99,102,241,0.15);
+      border-radius:18px; padding:1.25rem; display:flex; gap:0.9rem;
+      align-items:flex-start; box-shadow:0 12px 30px rgba(0,0,0,0.18);
+      transition:transform .25s, border-color .25s, box-shadow .25s;
+    }
+    .info-card:hover{transform:translateY(-3px);border-color:rgba(99,102,241,0.33);box-shadow:0 18px 36px rgba(0,0,0,0.22);}
+    .info-card-icon {
+      width:42px; height:42px; border-radius:14px;
+      display:flex; align-items:center; justify-content:center;
+      background:rgba(99,102,241,0.16); color:var(--accent-primary); font-size:1.1rem;
+      flex-shrink:0;
+    }
+    .info-card-content h4 { font-size:1rem; margin-bottom:0.35rem; }
+    .info-card-content p { color:var(--text-secondary); font-size:0.92rem; line-height:1.75; margin:0; }
+
+    /* ── Extra styles for new dashboard elements ─────────────── */
+
+    /* Algorithm step pills */
+    .algo-steps { display:flex; gap:0.5rem; flex-wrap:wrap; margin:1rem 0 1.25rem; }
+    .algo-step {
+      display:flex; align-items:center; gap:0.35rem;
+      background:rgba(99,102,241,0.07); border:1px solid rgba(99,102,241,0.18);
+      border-radius:99px; padding:0.28rem 0.75rem;
+      font-size:0.73rem; color:var(--text-muted); font-weight:500;
+      transition:all 0.25s;
+    }
+    .algo-step i { font-size:0.65rem; color:var(--accent-primary); }
+    .algo-step.active {
+      background:rgba(99,102,241,0.18); color:var(--text-primary);
+      border-color:var(--accent-primary);
+      box-shadow:0 0 8px rgba(99,102,241,0.25);
+    }
+
+    /* Progress bar */
+    .progress-wrap {
+      width:100%; height:3px; background:rgba(255,255,255,0.05);
+      border-radius:99px; overflow:hidden; margin-bottom:1.5rem; display:none;
+    }
+    .progress-bar {
+      height:100%; width:0%;
+      background:linear-gradient(90deg,var(--accent-primary),var(--accent-secondary));
+      border-radius:99px; transition:width 0.3s ease;
+    }
+
+    /* 3-Panel results grid */
+    .result-3col {
+      display:grid; grid-template-columns:repeat(3,1fr); gap:1rem;
+      margin-bottom:1.5rem;
+    }
+    @media(max-width:860px){ .result-3col{grid-template-columns:1fr;} }
+
+    .result-panel {
+      border-radius:var(--radius-md); overflow:hidden;
+      border:1px solid var(--border-color);
+      background:var(--bg-secondary);
+    }
+    .result-panel-label {
+      padding:0.55rem 0.9rem; font-size:0.72rem; font-weight:700;
+      letter-spacing:0.06em; text-transform:uppercase;
+      display:flex; align-items:center; gap:0.45rem;
+    }
+    .rpl-raw    { background:rgba(239,68,68,0.10); color:#f87171; border-bottom:1px solid rgba(239,68,68,0.2); }
+    .rpl-shadow { background:rgba(16,185,129,0.10); color:#34d399; border-bottom:1px solid rgba(16,185,129,0.2); }
+    .rpl-detect { background:rgba(6,182,212,0.10);  color:var(--accent-secondary); border-bottom:1px solid rgba(6,182,212,0.2); }
+
+    .result-canvas-wrap {
+      aspect-ratio:4/3; background:#03050c; position:relative;
+      display:flex; align-items:center; justify-content:center;
+    }
+    .result-canvas-wrap canvas { width:100%; height:100%; object-fit:contain; display:block; }
+    .result-empty-msg {
+      position:absolute; inset:0; display:flex; flex-direction:column;
+      align-items:center; justify-content:center; gap:0.5rem;
+      color:var(--text-muted); font-size:0.82rem; pointer-events:none;
+    }
+    .result-empty-msg i { font-size:1.8rem; }
+
+    /* Sample canvas thumbs */
+    .sample-canvas-grid {
+      display:grid; grid-template-columns:repeat(3,1fr); gap:0.6rem; margin-top:0.75rem;
+    }
+    .sample-canvas-thumb {
+      border-radius:var(--radius-sm); overflow:hidden; cursor:pointer;
+      border:2px solid transparent; position:relative; aspect-ratio:4/3;
+      transition:border-color 0.2s, transform 0.2s, box-shadow 0.2s;
+    }
+    .sample-canvas-thumb canvas { width:100%; height:100%; display:block; object-fit:cover; }
+    .sample-canvas-thumb:hover { border-color:var(--accent-primary); transform:translateY(-2px); box-shadow:0 6px 18px rgba(99,102,241,0.3); }
+    .sample-canvas-thumb.active { border-color:var(--accent-secondary); box-shadow:0 0 0 3px rgba(6,182,212,0.25); }
+    .sample-canvas-label {
+      position:absolute; bottom:0; left:0; right:0; background:rgba(3,5,12,0.82);
+      font-size:0.65rem; text-align:center; padding:0.25rem 0.35rem;
+      color:var(--text-secondary); font-weight:500;
+    }
+
+    /* Comparison slider (revamped) */
+    .comp-slider-container {
+      position:relative; overflow:hidden; border-radius:var(--radius-md);
+      border:1px solid var(--border-color); cursor:col-resize;
+      aspect-ratio:16/6; background:#03050c; user-select:none;
+    }
+    .comp-side { position:absolute; inset:0; }
+    .comp-side canvas { width:100%; height:100%; object-fit:contain; }
+    .comp-after-side { clip-path:inset(0 50% 0 0); }
+    .comp-divider {
+      position:absolute; top:0; bottom:0; width:3px; left:50%;
+      background:linear-gradient(180deg,var(--accent-primary),var(--accent-secondary));
+      transform:translateX(-50%); pointer-events:none; z-index:10;
+    }
+    .comp-handle-btn {
+      position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+      width:38px; height:38px; border-radius:50%;
+      background:linear-gradient(135deg,var(--accent-primary),var(--accent-secondary));
+      display:flex; align-items:center; justify-content:center;
+      box-shadow:0 4px 14px rgba(99,102,241,0.5); pointer-events:none; z-index:11;
+    }
+    .comp-badge {
+      position:absolute; top:0.65rem; padding:0.28rem 0.65rem;
+      border-radius:99px; font-size:0.68rem; font-weight:700;
+      z-index:12; text-transform:uppercase; letter-spacing:0.05em;
+    }
+    .comp-badge-left  { left:0.65rem;  background:rgba(239,68,68,0.85);  color:#fff; }
+    .comp-badge-right { right:0.65rem; background:rgba(6,182,212,0.85);  color:#fff; }
+
+    /* Download row */
+    .dl-row { display:none; justify-content:center; gap:0.75rem; margin-top:1rem; flex-wrap:wrap; }
+    .dl-row.visible { display:flex; }
+
+    /* History cards (improved) */
+    .history-card-new {
+      background:var(--bg-secondary); border:1px solid var(--border-color);
+      border-radius:var(--radius-md); overflow:hidden; transition:transform 0.2s, box-shadow 0.2s;
+    }
+    .history-card-new:hover { transform:translateY(-3px); box-shadow:0 8px 24px rgba(99,102,241,0.18); }
+    .history-card-imgs { display:grid; grid-template-columns:1fr 1fr; gap:2px; }
+    .history-card-imgs img { width:100%; aspect-ratio:4/3; object-fit:cover; display:block; }
+    .history-card-imgs .hci-label {
+      position:relative; overflow:hidden;
+    }
+    .hci-tag {
+      position:absolute; bottom:0; left:0; right:0;
+      background:rgba(0,0,0,0.6); font-size:0.6rem; font-weight:700;
+      text-align:center; padding:0.18rem; color:rgba(255,255,255,0.8);
+      text-transform:uppercase; letter-spacing:0.05em;
+    }
+    .history-card-body { padding:0.85rem; }
+    .history-card-meta {
+      display:flex; align-items:center; justify-content:space-between;
+      font-size:0.75rem; color:var(--text-muted); margin-bottom:0.6rem;
+    }
+    .history-card-stats { display:flex; gap:0.75rem; }
+    .hcs-item { font-size:0.8rem; }
+    .hcs-item strong { color:var(--accent-primary); }
+    .hcs-item.cyan strong { color:var(--accent-secondary); }
+    .history-card-dl {
+      margin-top:0.7rem; display:flex; gap:0.5rem; flex-wrap:wrap;
+    }
+    .btn-xs {
+      font-size:0.72rem; padding:0.3rem 0.65rem; border-radius:7px;
+      display:inline-flex; align-items:center; gap:0.3rem;
+    }
+
+    /* Status bar */
+    .status-bar {
+      display:flex; align-items:center; gap:0.75rem;
+      padding:0.8rem 1.1rem; border-radius:var(--radius-sm);
+      background:rgba(6,182,212,0.06); border:1px solid rgba(6,182,212,0.18);
+      margin-bottom:1.25rem; font-size:0.82rem;
+    }
+    .status-dot { width:8px; height:8px; border-radius:50%; background:var(--accent-success); flex-shrink:0; }
+    .status-dot.pulse { animation:sdPulse 1.3s infinite; }
+    @keyframes sdPulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.8)} }
+    .status-bar p { color:var(--text-secondary); flex:1; }
+
+    /* Additional metric color */
+    .metric-value.emerald { color:#10b981; }
+    .metric-value.amber   { color:#f59e0b; }
+
+    /* Toggle checkboxes in upload panel */
+    .cv-toggle-row {
+      display:flex; align-items:center; gap:0.65rem;
+      font-size:0.82rem; color:var(--text-secondary); margin-bottom:0.6rem;
+    }
+    .cv-toggle-row input[type="checkbox"] {
+      width:15px; height:15px; accent-color:var(--accent-primary); cursor:pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navigation Bar -->
+  <nav class="navbar" id="site-navbar">
+    <a href="#" class="nav-brand" data-target="view-home">
+      <div class="brand-icon"><i class="fas fa-eye"></i></div>
+      <span>Spotlight<span class="brand-highlight">AI</span></span>
+    </a>
+
+    <button class="mobile-nav-toggle" id="mobile-nav-toggle" aria-label="Toggle navigation" aria-expanded="false">
+      <i class="fas fa-bars"></i>
+    </button>
+
+    <ul class="nav-menu">
+      <li><a class="nav-link active" data-target="view-home"><i class="fas fa-home"></i> Home</a></li>
+      <li><a class="nav-link" data-target="view-camera"><i class="fas fa-video"></i> Live Detection</a></li>
+      <li><a class="nav-link" data-target="view-upload"><i class="fas fa-upload"></i> Image Enhancement</a></li>
+      <li><a class="nav-link" data-target="view-results"><i class="fas fa-sliders-h"></i> Dashboard</a></li>
+      <li><a class="nav-link" data-target="view-history"><i class="fas fa-history"></i> History</a></li>
+      <li><a class="nav-link" data-target="view-about"><i class="fas fa-info-circle"></i> About</a></li>
+    </ul>
+
+    <div class="nav-actions">
+      <button class="btn btn-outline btn-icon-only" id="btn-theme-toggle" title="Toggle Light/Dark Theme">
+        <i class="fas fa-sun" id="theme-toggle-icon"></i>
+      </button>
+      <button class="btn btn-primary" id="btn-auth-modal">
+        <i class="fas fa-sign-in-alt"></i> Login
+      </button>
+      <div id="btn-user-profile" style="display:none; align-items:center; gap:0.5rem;">
+        <span class="badge badge-primary"><i class="fas fa-user-circle"></i> <span id="user-profile-name">User</span></span>
+        <button class="btn btn-outline btn-sm" id="btn-logout" title="Sign Out"><i class="fas fa-sign-out-alt"></i></button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Application Content Views -->
+  <main class="main-content">
+
+    <!-- ══ VIEW 1: HOME ══════════════════════════════════════════ -->
+    <section id="view-home" class="page-view active">
+      <div class="hero-section">
+        <div class="hero-glow"></div>
+        <div class="hero-particles">
+          <span class="p1"></span>
+          <span class="p2"></span>
+          <span class="p3"></span>
+          <span class="p4"></span>
+        </div>
+        <div class="hero-badge"><i class="fas fa-bolt"></i> MSR Retinex · LAB Shadow Mask · BlazeFace AI</div>
+        <h1 class="hero-title">Unveil Faces Hidden in <span>Darkness &amp; Shadows</span></h1>
+        <p class="hero-subtitle">
+          SpotlightAI brightens deep shadows, preserves natural skin tones, and reveals faces clearly so you can see every detail with confidence.
+        </p>
+        <div class="hero-actions">
+          <button class="btn btn-primary btn-lg" data-target="view-upload">
+            <i class="fas fa-magic"></i> Remove Shadows &amp; Detect
+          </button>
+          <button class="btn btn-cyan btn-lg" data-target="view-camera">
+            <i class="fas fa-video"></i> Try Live Detection
+          </button>
+        </div>
+        <div class="home-info-grid">
+          <div class="info-card">
+            <div class="info-card-icon"><i class="fas fa-user-lock"></i></div>
+            <div class="info-card-content">
+              <h4>Private Local Processing</h4>
+              <p>All enhancement runs in your browser, so your photos never leave your device.</p>
+            </div>
+          </div>
+          <div class="info-card">
+            <div class="info-card-icon"><i class="fas fa-face-smile"></i></div>
+            <div class="info-card-content">
+              <h4>Natural Face Tones</h4>
+              <p>Smart shadow lifting preserves skin hue and facial detail for realistic results.</p>
+            </div>
+          </div>
+          <div class="info-card">
+            <div class="info-card-icon"><i class="fas fa-chart-line"></i></div>
+            <div class="info-card-content">
+              <h4>Fast Preview Workflow</h4>
+              <p>Adjust shadow strength as you go and preview results before finalizing the detection.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-4" style="margin-top:2rem;">
+        <!-- Real-Time Webcam card removed from homepage as requested -->
+      </div>
+    </section>
+
+    <!-- ══ VIEW 2: LIVE CAMERA ═══════════════════════════════════ -->
+    <section id="view-camera" class="page-view">
+      <div class="section-header">
+        <h2 class="section-title">Real-Time Webcam Face Detection</h2>
+        <p class="section-subtitle">Shadow removal applied to every live frame before AI bounding box detection.</p>
+      </div>
+
+      <div class="camera-view-container">
+        <div class="fps-counter" id="fps-counter">FPS: --</div>
+        <video id="camera-video" class="camera-video" autoplay playsinline muted></video>
+        <canvas id="camera-canvas" class="camera-canvas"></canvas>
+      </div>
+
+      <div class="camera-controls">
+        <button class="btn btn-primary btn-lg" id="btn-start-camera">
+          <i class="fas fa-play"></i> Start Camera
+        </button>
+        <button class="btn btn-outline btn-lg" id="btn-stop-camera" style="display:none;">
+          <i class="fas fa-stop"></i> Stop Camera
+        </button>
+        <button class="btn btn-cyan btn-lg" id="btn-capture-camera" disabled>
+          <i class="fas fa-camera"></i> Capture Snapshot
+        </button>
+      </div>
+
+      <div class="glass-panel" style="max-width:600px; margin:2rem auto 0; text-align:center;">
+        <label class="form-label" style="justify-content:center; gap:0.75rem; cursor:pointer;">
+          <input type="checkbox" id="toggle-live-enhance" checked style="width:18px;height:18px;accent-color:var(--accent-primary);">
+          <span>Enable Real-Time Shadow Removal Enhancement</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- ══ VIEW 3: UPLOAD & SETTINGS ════════════════════════════ -->
+    <section id="view-upload" class="page-view">
+      <div class="section-header">
+        <h2 class="section-title">Upload Image &amp; Custom Tuning</h2>
+        <p class="section-subtitle">Upload a shadowed or dark photo, or click a built-in sample. Tune parameters and run the MSR Retinex shadow removal pipeline.</p>
+      </div>
+
+      <div class="grid-2">
+        <!-- Left: Upload & Samples -->
+        <div class="glass-panel">
+          <div class="upload-dropzone" id="upload-dropzone">
+            <i class="fas fa-cloud-upload-alt upload-icon"></i>
+            <h3 style="font-size:1.2rem;font-weight:700;margin-bottom:0.4rem;">Drag &amp; Drop Image Here</h3>
+            <p style="color:var(--text-muted);font-size:0.88rem;margin-bottom:1rem;">Supports JPG, PNG, WEBP, BMP up to 20 MB</p>
+            <button class="btn btn-primary btn-sm"><i class="fas fa-folder-open"></i> Browse Files</button>
+            <input type="file" id="file-input" accept="image/*" style="display:none;">
+          </div>
+
+          <div class="sample-gallery" style="margin-top:1.25rem;">
+            <div class="sample-title"><i class="fas fa-images"></i> Built-in Dark Samples (1-click):</div>
+            <!-- Canvas-generated samples injected by JS -->
+            <div class="sample-canvas-grid" id="sample-canvas-grid"></div>
+          </div>
+        </div>
+
+        <!-- Right: Enhancement Sliders -->
+        <div class="glass-panel">
+          <h3 style="font-size:1.1rem;font-weight:700;margin-bottom:1rem;display:flex;align-items:center;gap:0.5rem;">
+            <i class="fas fa-sliders-h" style="color:var(--accent-primary);"></i> Computer Vision Parameters
+          </h3>
+
+          <div class="form-group">
+            <div class="form-label"><span>Shadow Removal Strength</span><span id="val-shadows">80</span></div>
+            <input type="range" id="slider-shadows" min="0" max="100" value="80">
+          </div>
+          <div class="form-group">
+            <div class="form-label"><span>Gamma (Dark Lift &gamma;)</span><span id="val-gamma">0.75</span></div>
+            <input type="range" id="slider-gamma" min="0.2" max="1.8" step="0.05" value="0.75">
+          </div>
+          <div class="form-group">
+            <div class="form-label"><span>Brightness Trim</span><span id="val-brightness">12</span></div>
+            <input type="range" id="slider-brightness" min="-30" max="60" value="12">
+          </div>
+          <div class="form-group">
+            <div class="form-label"><span>Contrast Scaling</span><span id="val-contrast">20</span></div>
+            <input type="range" id="slider-contrast" min="-30" max="80" value="20">
+          </div>
+          <div class="form-group">
+            <div class="form-label"><span>Sharpen</span><span id="val-sharpen">35</span></div>
+            <input type="range" id="slider-sharpen" min="0" max="80" value="35">
+          </div>
+          <div class="form-group">
+            <div class="form-label"><span>Noise Removal (0–3)</span><span id="val-noiseRemoval">1</span></div>
+            <input type="range" id="slider-noiseRemoval" min="0" max="3" step="1" value="1">
+          </div>
+
+          <div style="margin-top:1rem;">
+            <div class="cv-toggle-row">
+              <input type="checkbox" id="toggle-equalization" checked>
+              <label for="toggle-equalization">CLAHE Adaptive Histogram Equalization</label>
+            </div>
+            <div class="cv-toggle-row">
+              <input type="checkbox" id="toggle-color-correction" checked>
+              <label for="toggle-color-correction">Skin-Tone Hue Correction</label>
+            </div>
+            <div class="cv-toggle-row">
+              <input type="checkbox" id="toggle-retinex" checked>
+              <label for="toggle-retinex">Multi-Scale Retinex (MSR)</label>
+            </div>
+          </div>
+
+          <button class="btn btn-primary" id="btn-process-image" style="width:100%;margin-top:1.25rem;" disabled>
+            <i class="fas fa-magic"></i> Remove Shadows &amp; Detect Faces
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══ VIEW 4: RESULTS DASHBOARD ════════════════════════════ -->
+    <section id="view-results" class="page-view">
+      <div class="section-header">
+        <h2 class="section-title">Detection Results &amp; Comparison Dashboard</h2>
+        <p class="section-subtitle">Three-panel view: original · shadow removed · faces detected. Drag the slider to compare before &amp; after.</p>
+      </div>
+
+      <!-- Algorithm Step Badges -->
+      <div class="algo-steps" id="algo-steps-bar">
+        <div class="algo-step" id="step-linear"><i class="fas fa-circle-notch"></i> sRGB→Linear</div>
+        <div class="algo-step" id="step-lab"><i class="fas fa-circle-notch"></i> LAB Shadow Mask</div>
+        <div class="algo-step" id="step-msr"><i class="fas fa-circle-notch"></i> MSR (3-Scale)</div>
+        <div class="algo-step" id="step-reflectance"><i class="fas fa-circle-notch"></i> Retinex Lift</div>
+        <div class="algo-step" id="step-skincorr"><i class="fas fa-circle-notch"></i> Skin Hue Guard</div>
+        <div class="algo-step" id="step-clahe"><i class="fas fa-circle-notch"></i> CLAHE</div>
+        <div class="algo-step" id="step-sharpen"><i class="fas fa-circle-notch"></i> Unsharp Mask</div>
+      </div>
+
+      <!-- Processing Progress Bar -->
+      <div class="progress-wrap" id="progress-wrap">
+        <div class="progress-bar" id="progress-bar"></div>
+      </div>
+
+      <!-- Status Bar -->
+      <div class="status-bar" id="results-status-bar" style="display:none;">
+        <div class="status-dot pulse" id="results-status-dot"></div>
+        <p id="results-status-msg">Processing…</p>
+      </div>
+
+      <!-- 3-Panel Result Canvases -->
+      <div class="result-3col">
+        <div class="result-panel">
+          <div class="result-panel-label rpl-raw"><i class="fas fa-image"></i> Original (Raw)</div>
+          <div class="result-canvas-wrap">
+            <canvas id="canvas-raw"></canvas>
+            <div class="result-empty-msg" id="empty-raw"><i class="fas fa-image"></i><span>No image yet</span></div>
+          </div>
+        </div>
+        <div class="result-panel">
+          <div class="result-panel-label rpl-shadow"><i class="fas fa-sun"></i> Shadow Removed</div>
+          <div class="result-canvas-wrap">
+            <canvas id="canvas-enhanced"></canvas>
+            <div class="result-empty-msg" id="empty-enhanced"><i class="fas fa-sun"></i><span>Process first</span></div>
+          </div>
+        </div>
+        <div class="result-panel">
+          <div class="result-panel-label rpl-detect"><i class="fas fa-crosshairs"></i> Faces Detected</div>
+          <div class="result-canvas-wrap">
+            <canvas id="canvas-detected"></canvas>
+            <div class="result-empty-msg" id="empty-detected"><i class="fas fa-crosshairs"></i><span>Run detection</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Download Row (only shadow-removed) -->
+      <div class="dl-row" id="dl-row">
+        <button class="btn btn-outline" id="btn-dl-enhanced">
+          <i class="fas fa-download"></i> Download Shadow-Removed
+        </button>
+      </div>
+
+      <!-- Metrics Row -->
+      <div class="metrics-row">
+        <div class="metric-card">
+          <div class="metric-value" id="metric-face-count">—</div>
+          <div class="metric-label">Detected Faces</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value cyan" id="metric-confidence">—</div>
+          <div class="metric-label">Avg. Confidence</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value emerald" id="metric-time">—</div>
+          <div class="metric-label">Processing Time</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value amber" id="metric-resolution">—</div>
+          <div class="metric-label">Resolution</div>
+        </div>
+      </div>
+
+      <!-- Before / After Comparison Slider -->
+      <div style="margin-top:1.75rem;">
+        <h3 style="font-size:1rem;font-weight:700;margin-bottom:0.75rem;color:var(--text-secondary);">
+          <i class="fas fa-arrows-alt-h" style="color:var(--accent-primary);"></i> Before / After Comparison Slider
+        </h3>
+        <div class="comp-slider-container" id="comp-container" style="display:none;">
+          <span class="comp-badge comp-badge-left">🔴 Original</span>
+          <span class="comp-badge comp-badge-right">🟢 Shadow Removed</span>
+          <div class="comp-side"><canvas id="comp-canvas-raw"></canvas></div>
+          <div class="comp-side comp-after-side" id="comp-after-side">
+            <canvas id="comp-canvas-enhanced"></canvas>
+          </div>
+          <div class="comp-divider" id="comp-divider"></div>
+          <div class="comp-handle-btn" id="comp-handle">
+            <i class="fas fa-arrows-alt-h" style="color:#fff;font-size:0.85rem;"></i>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══ VIEW 5: HISTORY ═══════════════════════════════════════ -->
+    <section id="view-history" class="page-view">
+      <div class="section-header">
+        <h2 class="section-title">Detection History</h2>
+        <p class="section-subtitle">Review every processed image — raw thumbnail, shadow-removed thumbnail, face count, confidence, and time. Download individual results.</p>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:0.75rem; margin-bottom:1rem;">
+        <button class="btn btn-outline" id="btn-clear-history">
+          <i class="fas fa-trash"></i> Clear History
+        </button>
+      </div>
+
+      <div id="history-empty" class="glass-panel" style="text-align:center; padding:3rem; display:none;">
+        <i class="fas fa-history" style="font-size:3rem;color:var(--text-muted);margin-bottom:1rem;"></i>
+        <h3>No Detection History Found</h3>
+        <p style="color:var(--text-muted);margin-bottom:1.5rem;">Process an image or live snapshot to record entries here.</p>
+        <button class="btn btn-primary" data-target="view-upload">Start Detection</button>
+      </div>
+
+      <div class="history-grid" id="history-grid"></div>
+    </section>
+
+    <!-- ══ VIEW 6: ABOUT ════════════════════════════════════════ -->
+    <section id="view-about" class="page-view">
+      <div class="section-header">
+        <h2 class="section-title">About SpotlightAI Architecture</h2>
+        <p class="section-subtitle">Deep dive into the 7-stage MSR Retinex shadow removal &amp; AI face detection pipeline.</p>
+      </div>
+
+      <div class="glass-panel" style="max-width:900px;margin:0 auto;line-height:1.85;">
+          <h3 style="color:var(--accent-primary);margin-bottom:1rem;"><i class="fas fa-info-circle"></i> About SpotlightAI</h3>
+          <p style="margin-bottom:1.25rem;color:var(--text-secondary);">
+            SpotlightAI restores faces hidden by darkness and shadows in photos. It uses in‑browser image enhancement to lift shadowed regions, preserve natural skin tones, and optionally detect faces — all without uploading images to a server. The goal is private, offline-capable face recovery for improved recognition and visual quality.
+          </p>
+
+          <p style="color:var(--text-secondary);">Primary features: shadow removal with skin-tone preservation, side-by-side comparison, downloadable results, and local-only processing for user privacy.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Auth Modal -->
+  <div class="modal-overlay" id="auth-modal">
+    <div class="modal-card">
+      <button class="modal-close" id="modal-close-auth"><i class="fas fa-times"></i></button>
+
+      <div style="display:flex;gap:1rem;border-bottom:1px solid var(--border-color);padding-bottom:1rem;margin-bottom:1.5rem;">
+        <button class="btn btn-outline auth-tab active" data-target="form-login">Sign In</button>
+        <button class="btn btn-outline auth-tab" data-target="form-register">Register</button>
+      </div>
+
+      <div id="form-login" class="auth-form-container">
+        <form id="login-form">
+          <div class="form-group">
+            <label class="form-label">Email Address</label>
+            <input type="email" id="login-email" class="form-control" placeholder="user@example.com" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Password</label>
+            <input type="password" id="login-password" class="form-control" placeholder="••••••••" required>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;margin-top:1rem;">
+            <i class="fas fa-sign-in-alt"></i> Login to Account
+          </button>
+        </form>
+      </div>
+
+      <div id="form-register" class="auth-form-container" style="display:none;">
+        <form id="register-form">
+          <div class="form-group">
+            <label class="form-label">Full Name</label>
+            <input type="text" id="reg-name" class="form-control" placeholder="John Doe" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Email Address</label>
+            <input type="email" id="reg-email" class="form-control" placeholder="user@example.com" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Password</label>
+            <input type="password" id="reg-password" class="form-control" placeholder="••••••••" required>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;margin-top:1rem;">
+            <i class="fas fa-user-plus"></i> Create Free Account
+          </button>
+        </form>
+      </div>
+
+      <div style="margin-top:1.5rem;text-align:center;">
+        <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:0.75rem;">Or continue with</p>
+        <button class="btn btn-outline" id="btn-google-auth" style="width:100%;">
+          <i class="fab fa-google" style="color:#ea4335;"></i> Google Sign In
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <p>SpotlightAI &copy; 2026 · MSR Retinex Shadow Removal · TensorFlow.js BlazeFace · All processing is local &amp; private.</p>
+  </footer>
+
+  <!-- App Entry Point Module -->
+  <!-- Generating overlay -->
+  <div id="gen-overlay" class="gen-overlay" style="display:none;">
+    <div class="gen-card">
+      <div class="gen-spinner" aria-hidden="true"></div>
+      <div>
+        <div id="gen-msg" style="font-weight:700;">Generating…</div>
+        <div style="font-size:0.85rem;color:var(--text-secondary);">Processing image — this may take a few seconds.</div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
